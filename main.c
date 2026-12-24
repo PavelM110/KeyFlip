@@ -30,6 +30,7 @@ int main(void)
     }
 
     MSG message = {0};
+    UINT_PTR timer = 0;
 
     for (;;) {
         int result = GetMessage(&message, NULL, 0, 0);
@@ -48,6 +49,33 @@ int main(void)
         default:
             if (message.message == WM_HOTKEY && message.wParam == HOTKEY_ID) {
                 wprintf(L"Hello, world!\n");
+                timer = SetTimer(NULL, 0, 20, NULL);
+            }
+            if (message.message == WM_TIMER && message.wParam == timer){
+                if (GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_MENU) < 0){
+                    continue;
+                }
+                KillTimer(NULL, timer);
+                timer = 0;
+                INPUT input[4] = {0};
+                input[0].type = INPUT_KEYBOARD;
+                input[0].ki.wVk = VK_CONTROL;
+                input[0].ki.dwFlags = 0;
+                input[1].type = INPUT_KEYBOARD;
+                input[1].ki.wVk = 'C';
+                input[1].ki.dwFlags = 0;
+                input[2].type = INPUT_KEYBOARD;
+                input[2].ki.wVk = 'C';
+                input[2].ki.dwFlags = KEYEVENTF_KEYUP;
+                input[3].type = INPUT_KEYBOARD;
+                input[3].ki.wVk = VK_CONTROL;
+                input[3].ki.dwFlags = KEYEVENTF_KEYUP;
+                int res = SendInput(4, input, sizeof(INPUT));
+                if (res != 4){
+                    DWORD error = GetLastError();
+                    UnregisterHotKey(NULL, HOTKEY_ID);
+                    return report_error(L"SendInput", error);
+                }
             }
             break;
         }
