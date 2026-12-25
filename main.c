@@ -1,6 +1,9 @@
 #include <Windows.h>
 #include <stdio.h>
 #include <wchar.h>
+#include "layout_tables.h"
+#include <io.h>
+#include <fcntl.h>
 
 enum { HOTKEY_ID = 1 };
 
@@ -21,8 +24,70 @@ static int report_error(const wchar_t *operation, DWORD error)
     return 1;
 }
 
+// dest: 0 is mean en -> ru, 1 is ru -> en
+wchar_t swap_symb(wchar_t source, char dest){
+    if (dest == 0){
+        if (source < 0x21 || source > 0x7e){
+            return source;
+        }
+        wchar_t res = en_to_ru[source - 0x21];
+        if (res != 0){
+            return res;
+        }
+        return source;
+    }
+    else if (dest == 1){
+        if (source == 0x2116){
+            return '#';
+        }
+        if (source < 0x21 || (source > 0x5f && source < 0x401) || source > 0x451){
+            return source;
+        }
+        if (source < 0x401){
+            wchar_t res = ru_ascii_to_en[source - 0x21];
+            if (res != 0){
+                return res;
+            }
+            return source;
+        } else {
+            wchar_t res = ru_cyrillic_to_en[source - 0x401];
+            if (res != 0){
+                return res;
+            }
+            return source;
+        }
+    } else {
+        fwprintf(stderr, L"swap_symb: invalid dest %d\n", dest);
+        return source;
+    }
+}
+
+int copy_to_clipboard(){
+    INPUT input[4] = {0};
+    input[0].type = INPUT_KEYBOARD;
+    input[0].ki.wVk = VK_CONTROL;
+    input[0].ki.dwFlags = 0;
+    input[1].type = INPUT_KEYBOARD;
+    input[1].ki.wVk = 'C';
+    input[1].ki.dwFlags = 0;
+    input[2].type = INPUT_KEYBOARD;
+    input[2].ki.wVk = 'C';
+    input[2].ki.dwFlags = KEYEVENTF_KEYUP;
+    input[3].type = INPUT_KEYBOARD;
+    input[3].ki.wVk = VK_CONTROL;
+    input[3].ki.dwFlags = KEYEVENTF_KEYUP;
+    int res = SendInput(4, input, sizeof(INPUT));
+    if (res != 4){
+        DWORD error = GetLastError();
+        UnregisterHotKey(NULL, HOTKEY_ID);
+        return report_error(L"SendInput", error);
+    }
+    return 0;
+}
+
 int main(void)
 {
+    _setmode(_fileno(stdout), _O_U16TEXT);
     if (!RegisterHotKey(NULL, HOTKEY_ID,
                         MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'U')) {
         DWORD error = GetLastError();
@@ -57,25 +122,12 @@ int main(void)
                 }
                 KillTimer(NULL, timer);
                 timer = 0;
-                INPUT input[4] = {0};
-                input[0].type = INPUT_KEYBOARD;
-                input[0].ki.wVk = VK_CONTROL;
-                input[0].ki.dwFlags = 0;
-                input[1].type = INPUT_KEYBOARD;
-                input[1].ki.wVk = 'C';
-                input[1].ki.dwFlags = 0;
-                input[2].type = INPUT_KEYBOARD;
-                input[2].ki.wVk = 'C';
-                input[2].ki.dwFlags = KEYEVENTF_KEYUP;
-                input[3].type = INPUT_KEYBOARD;
-                input[3].ki.wVk = VK_CONTROL;
-                input[3].ki.dwFlags = KEYEVENTF_KEYUP;
-                int res = SendInput(4, input, sizeof(INPUT));
-                if (res != 4){
-                    DWORD error = GetLastError();
-                    UnregisterHotKey(NULL, HOTKEY_ID);
-                    return report_error(L"SendInput", error);
-                }
+                // int res = copy_to_clipboard();
+                // if (res != 0){
+                //     return 1;
+                // }
+                wchar_t a = 'F';
+                wprintf(L"Result for \'F\' is \'%c\'\n", swap_symb(a, 0));
             }
             break;
         }
