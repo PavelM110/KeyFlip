@@ -62,6 +62,18 @@ wchar_t swap_symb(wchar_t source, char dest){
     }
 }
 
+int swap_string(wchar_t *string, char dest){
+    if (string == NULL){
+        return 0;
+    }
+    int i = 0;
+    while (string[i] != '\0'){
+        string[i] = swap_symb(string[i], dest);
+        i += 1;
+    }
+    return 0;
+}
+
 int copy_to_clipboard(){
     INPUT input[4] = {0};
     input[0].type = INPUT_KEYBOARD;
@@ -126,8 +138,9 @@ int main(void)
                 // if (res != 0){
                 //     return 1;
                 // }
-                wchar_t a = 'F';
-                wprintf(L"Result for \'F\' is \'%c\'\n", swap_symb(a, 0));
+                wchar_t a[] = L"Привет!";
+                swap_string(a, 0);
+                wprintf(L"Result is \'%s\'\n", a);
             }
             break;
         }
