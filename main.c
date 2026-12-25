@@ -74,6 +74,77 @@ int swap_string(wchar_t *string, char dest){
     return 0;
 }
 
+int swap_clipboard(HWND window, char dest){
+    int res = OpenClipboard(window);
+    if (!res){
+        int err = GetLastError();
+        return report_error(L"OpenClipboard: ", err);
+    }
+
+    HANDLE data_handle = GetClipboardData(CF_UNICODETEXT);
+    if (data_handle == NULL){
+        int err = GetLastError();
+        CloseClipboard();
+        return report_error(L"GetClipboardData: ", err);
+    }
+
+    const wchar_t *data = GlobalLock(data_handle);
+
+    if (data == NULL){
+        fwprintf(stderr, L"source_text is empty\n");
+        CloseClipboard();
+        return 1;
+    }
+
+    int index = 0;
+    while (data[index] != '\0'){
+        index += 1;
+    }
+    int size = (index + 1) * sizeof(wchar_t);
+
+    HANDLE block_handle = GlobalAlloc(GMEM_MOVEABLE, size);
+    if (block_handle == NULL){
+        int err = GetLastError();
+        GlobalUnlock(data_handle);
+        CloseClipboard();
+        return report_error(L"GlobalAlloc: ", err);
+    }
+
+    wchar_t *block = GlobalLock(block_handle);
+    if (block == NULL){
+        fwprintf(stderr, L"source_text is empty\n");
+        GlobalUnlock(data_handle);
+        GlobalFree(block_handle);
+        CloseClipboard();
+        return 1;
+    }
+
+    wmemcpy(block, data, index + 1);
+    swap_string(block, dest);
+
+    GlobalUnlock(data_handle);
+    GlobalUnlock(block_handle);
+
+    if (EmptyClipboard() == 0){
+        int err = GetLastError();
+        GlobalFree(block_handle);
+        CloseClipboard();
+        return report_error(L"EmptyClipboard: ", err);
+    }
+
+    HANDLE set_cb_handle = SetClipboardData(CF_UNICODETEXT, block_handle);
+    if (set_cb_handle == NULL){
+        int err = GetLastError();
+        GlobalFree(block_handle);
+        CloseClipboard();
+        return report_error(L"SetClipboardData: ", err);
+    }
+
+    CloseClipboard();
+
+    return 0;
+}
+
 int copy_to_clipboard(){
     INPUT input[4] = {0};
     input[0].type = INPUT_KEYBOARD;
@@ -100,6 +171,23 @@ int copy_to_clipboard(){
 int main(void)
 {
     _setmode(_fileno(stdout), _O_U16TEXT);
+    HWND clipboard_window = CreateWindowExW(
+        0,                       // дополнительные стили
+        L"STATIC",               // встроенный класс окна
+        L"KeyFlip",
+        0,                       // стиль окна
+        0, 0, 0, 0,              // координаты и размеры
+        HWND_MESSAGE,            // окно только для сообщений
+        NULL,                    // меню
+        GetModuleHandleW(NULL),  // дескриптор текущего модуля
+        NULL                     // дополнительные данные
+    );
+
+    if(clipboard_window == NULL){
+        int err = GetLastError();
+        return report_error(L"CreateWindowExW: ", err);
+    }
+
     if (!RegisterHotKey(NULL, HOTKEY_ID,
                         MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'U')) {
         DWORD error = GetLastError();
@@ -121,6 +209,7 @@ int main(void)
 
         case 0:
             UnregisterHotKey(NULL, HOTKEY_ID);
+            DestroyWindow(clipboard_window);
             return 0;
 
         default:
@@ -138,9 +227,7 @@ int main(void)
                 // if (res != 0){
                 //     return 1;
                 // }
-                wchar_t a[] = L"Привет!";
-                swap_string(a, 0);
-                wprintf(L"Result is \'%s\'\n", a);
+                swap_clipboard(clipboard_window, 0);
             }
             break;
         }
